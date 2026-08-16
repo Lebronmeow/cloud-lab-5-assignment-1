@@ -1,227 +1,340 @@
-
 # Cloud Computing Lab 5 – Assignment 1
-## AWS DynamoDB CRUD Application
+## Deploy and Connect Database for the Lab 4 Application
 
-This project demonstrates the deployment of a Flask web application on an Amazon EC2 instance and its integration with Amazon DynamoDB.
+This assignment deploys the same database type used by the Lab 4 application on AWS and connects the existing Lab 4 application to the cloud database.
 
-The application implements all four CRUD operations:
-
-- Create
-- Read
-- Update
-- Delete
-
-The EC2 instance accesses DynamoDB using an AWS IAM role instead of storing AWS access keys inside the application.
+The Lab 4 application is **Gitea**, and the database used is **PostgreSQL**. Therefore, Assignment 1 uses **Amazon RDS for PostgreSQL** and connects the existing Gitea application running on Amazon EC2 to the RDS database.
 
 ---
 
 ## Architecture
 
 ```text
-                         Internet
-                            |
-                            |
-                     Amazon EC2 Instance
-                         Ubuntu
-                            |
-                            |
-                    Flask Web Application
-                            |
-                            |
-                     AWS IAM Role
-              gitea-lab5-dynamodb-role
-                            |
-                            |
-                    Amazon DynamoDB
-                    gitea-lab5-crud
+                    Internet
+                       |
+                       |
+                Public IP Address
+                 13.200.229.47
+                       |
+                       |
+                    Nginx
+                     :80
+                       |
+                       |
+                    Gitea
+                    :3000
+                       |
+                       |
+              PostgreSQL on Amazon RDS
+                       |
+        gitea-lab5-db...rds.amazonaws.com
 ```
 
 ---
 
 ## AWS Services Used
 
-| Service | Purpose |
+| AWS Service | Purpose |
 |---|---|
-| Amazon EC2 | Hosts the Flask web application |
-| Amazon DynamoDB | Stores application data |
-| AWS IAM | Provides permission for EC2 to access DynamoDB |
-| Amazon VPC | Provides networking for the EC2 instance and AWS resources |
+| Amazon EC2 | Hosts the Gitea application |
+| Amazon RDS | Hosts the PostgreSQL database |
+| Amazon VPC | Provides networking between EC2 and RDS |
+| Security Groups | Controls network access to EC2 and RDS |
 
 ---
 
-## Application Details
+## EC2 Instance
 
-### EC2
+The existing Lab 4 Gitea application was deployed on an Ubuntu EC2 instance.
 
-The Flask application is deployed on an Ubuntu EC2 instance.
+**Application URL:**
 
-- **Application URL:** http://13.200.229.47
-- **AWS Region:** ap-south-1
-
-### DynamoDB
-
-- **Table Name:** `gitea-lab5-crud`
-- **Region:** ap-south-1
-- **Partition Key:** `id`
-- **Attribute Type:** String
-- **Billing Mode:** PAY_PER_REQUEST
-
-The DynamoDB table was verified to be in the `ACTIVE` state.
-
-### IAM Configuration
-
-The EC2 instance uses the following IAM role:
-
-- `gitea-lab5-dynamodb-role`
-
-The application accesses DynamoDB through this EC2 IAM role. No AWS access keys or secret keys are hardcoded in the application.
-
-The IAM role was verified from the EC2 instance using:
-
-```bash
-aws sts get-caller-identity
+```
+http://13.200.229.47
 ```
 
-The returned identity confirmed that the EC2 instance was using `gitea-lab5-dynamodb-role`.
+Nginx listens on port 80 and forwards requests to the Gitea application running locally on port 3000.
+
+The Gitea service was verified using:
+
+```bash
+sudo systemctl status gitea
+```
+
+Gitea was also verified locally using:
+
+```bash
+curl -I http://127.0.0.1:3000
+```
+
+Expected response:
+
+```
+HTTP/1.1 200 OK
+```
 
 ---
 
-## Project Structure
+## Amazon RDS PostgreSQL
+
+### RDS Instance
+
+| Field | Value |
+|---|---|
+| DB Instance Identifier | `gitea-lab5-db` |
+| Database Engine | PostgreSQL |
+| Database Name | `gitea` |
+| Database User | `gitea` |
+| Port | `5432` |
+| AWS Region | `ap-south-1` |
+
+### RDS Endpoint
+
+```
+gitea-lab5-db.cl06y80ycbgr.ap-south-1.rds.amazonaws.com
+```
+
+### Gitea Database Configuration
+
+Gitea was configured to use the RDS PostgreSQL database instead of a local database.
+
+The relevant configuration in `/etc/gitea/app.ini` is:
+
+```ini
+[database]
+DB_TYPE = postgres
+HOST = gitea-lab5-db.cl06y80ycbgr.ap-south-1.rds.amazonaws.com:5432
+NAME = gitea
+USER = gitea
+PASSWD = [REDACTED]
+SSL_MODE = require
+```
+
+> The database password is intentionally not included in this README.
+
+### Database Connectivity Verification
+
+The PostgreSQL connection was verified from the EC2 instance using:
+
+```bash
+PGPASSWORD='RDS_PASSWORD' psql \
+  -h gitea-lab5-db.cl06y80ycbgr.ap-south-1.rds.amazonaws.com \
+  -p 5432 \
+  -U gitea \
+  -d gitea \
+  -c "SELECT current_user, current_database();"
+```
+
+Successful output confirmed:
+
+```
+current_user | current_database
+-------------+----------------
+gitea        | gitea
+```
+
+### Gitea Database Verification
+
+Gitea's built-in database health check was used to verify the RDS connection:
+
+```bash
+sudo -u git /usr/local/bin/gitea doctor check \
+  --config /etc/gitea/app.ini
+```
+
+The final successful verification showed:
+
+```
+[1] Check paths and basic configuration
+OK
+
+[2] Check Database Version
+OK
+
+[3] Check if user with wrong type exist
+OK
+
+[4] Check if OpenSSH authorized_keys file is up-to-date
+OK
+
+[5] Synchronize repo HEADs
+OK
+```
+
+This confirmed that Gitea was successfully connected to the RDS PostgreSQL database.
+
+---
+
+## CRUD Demonstration
+
+The Lab 5 requirement specifies that the Lab 4 application must demonstrate all CRUD operations using the deployed database.
+
+The Gitea application was used to perform application-level database operations.
+
+- **Create** — A user and repository were created through the Gitea web application.
+- **Read** — The created user and repository were viewed through the Gitea interface.
+- **Update** — Repository/user information was modified through the Gitea application.
+- **Delete** — The relevant application data was deleted through the Gitea interface where applicable.
+
+These operations demonstrate application interaction with the PostgreSQL database hosted on Amazon RDS.
+
+---
+
+## Security Configuration
+
+The RDS database is accessed from the EC2 instance over PostgreSQL port `5432`.
+
+The intended security architecture is:
 
 ```text
-cloud-lab-5-assignment-1/
-│
-├── app.py
-│
-└── templates/
-    └── index.html
+EC2 Security Group
+        |
+        | TCP 5432
+        ↓
+RDS Security Group
 ```
 
-- **app.py** — The Flask backend handles requests from the web application and performs operations on the DynamoDB table using Boto3.
-- **templates/index.html** — The HTML frontend provides the user interface for interacting with the CRUD application.
+RDS database access should be restricted to the EC2 Security Group rather than allowing PostgreSQL access from `0.0.0.0/0`.
+
+SSH access to the EC2 instance is also restricted according to the configured Security Group rules.
 
 ---
 
-## CRUD Operations
+## Nginx Configuration
 
-### 1. Create
-Adds a new record to the DynamoDB table. A user enters the required information through the web application and submits the form. The application sends the data to DynamoDB and creates a new item.
-
-### 2. Read
-Retrieves records from the DynamoDB table. The stored records are displayed through the Flask web application.
-
-DynamoDB records can also be verified using:
-
-```bash
-aws dynamodb scan \
---table-name gitea-lab5-crud \
---region ap-south-1
-```
-
-### 3. Update
-Modifies an existing DynamoDB item. The user provides the item ID and updated values through the web application, and the application updates the corresponding DynamoDB record.
-
-### 4. Delete
-Removes an existing item from DynamoDB. The user selects the item and performs the Delete operation through the application. The deleted item is removed from the DynamoDB table.
-
----
-
-## DynamoDB Verification
-
-The DynamoDB table was verified using the AWS CLI.
-
-**Describe Table**
-
-```bash
-aws dynamodb describe-table \
---table-name gitea-lab5-crud \
---region ap-south-1
-```
-
-The table was confirmed to have `TableStatus: ACTIVE`.
-
-**Scan Table**
-
-```bash
-aws dynamodb scan \
---table-name gitea-lab5-crud \
---region ap-south-1
-```
-
-This command was used to verify the items stored in the table.
-
----
-
-## Security
-
-The application follows the required DynamoDB security approach. Instead of placing AWS credentials inside the source code, the EC2 instance uses an IAM role:
+Nginx is used as the public-facing web server.
 
 ```text
-EC2
- |
- +-- IAM Role
-       |
-       +-- DynamoDB permissions
+Client
+  |
+  | HTTP :80
+  ↓
+Nginx
+  |
+  | proxy
+  ↓
+Gitea :3000
 ```
 
-This prevents the application source code from containing permanent AWS access keys.
+The Gitea service listens locally on `127.0.0.1:3000`.
+
+Nginx exposes the application publicly through `http://13.200.229.47`.
 
 ---
 
 ## Technologies Used
 
 - Amazon EC2
-- Amazon DynamoDB
-- AWS IAM
+- Amazon RDS
+- PostgreSQL
+- Gitea
+- Nginx
 - Ubuntu
-- Python
-- Flask
-- Boto3
-- HTML
-- CSS
+- AWS VPC
+- AWS Security Groups
 - Git
 - GitHub
 
 ---
 
-## Testing
+## Verification Commands
 
-The application was tested from the EC2-hosted web application. The following operations were verified:
+**Check Gitea Service**
+```bash
+sudo systemctl status gitea
+```
 
-| Operation | Status |
-|---|---|
-| Create | ✅ Completed |
-| Read | ✅ Completed |
-| Update | ✅ Completed |
-| Delete | ✅ Completed |
+**Check Gitea Port**
+```bash
+sudo ss -ltnp | grep ':3000'
+```
 
-The EC2 instance was also verified to have access to AWS services through the attached IAM role.
+**Check Nginx**
+```bash
+sudo systemctl status nginx
+```
+
+**Test Gitea Locally**
+```bash
+curl -I http://127.0.0.1:3000
+```
+
+**Test Public Application**
+```bash
+curl -I http://13.200.229.47
+```
+
+Expected:
+```
+HTTP/1.1 200 OK
+```
+
+**Check RDS Connection**
+```bash
+PGPASSWORD='RDS_PASSWORD' psql \
+  -h gitea-lab5-db.cl06y80ycbgr.ap-south-1.rds.amazonaws.com \
+  -p 5432 \
+  -U gitea \
+  -d gitea \
+  -c "SELECT current_user, current_database();"
+```
+
+**Check Gitea Database Health**
+```bash
+sudo -u git /usr/local/bin/gitea doctor check \
+  --config /etc/gitea/app.ini
+```
 
 ---
 
-## Evidence
+## Evidence / Screenshots
 
-Screenshots for the lab submission include:
+The following evidence can be included in the lab submission:
 
-- EC2 instance and application
-- DynamoDB table
-- IAM role attached to EC2
-- Create operation
-- Read operation
-- Update operation
-- Delete operation
-- DynamoDB item verification
+- EC2 instance running
+- EC2 Security Group configuration
+- RDS PostgreSQL instance
+- RDS endpoint and connectivity settings
+- Gitea running on the EC2 instance
+- Gitea application accessible through the public EC2 IP
+- Gitea database configuration with the password redacted
+- Successful PostgreSQL connection from EC2
+- Successful `gitea doctor check`
+- CRUD operations performed through the Gitea application
 
 ---
 
-## Repository
+## GitHub Repository
 
-GitHub Repository: [https://github.com/Lebronmeow/cloud-lab-5-assignment-1](https://github.com/Lebronmeow/cloud-lab-5-assignment-1)
+```
+https://github.com/Lebronmeow/cloud-lab-5-assignment-1
+```
 
 ---
 
 ## Conclusion
 
-Lab 5 Assignment 1 was successfully implemented using Amazon EC2, Amazon DynamoDB, and AWS IAM. The Flask application was deployed on EC2 and connected to the `gitea-lab5-crud` DynamoDB table. All four required CRUD operations — Create, Read, Update, and Delete — were demonstrated successfully.
+Assignment 1 successfully deploys the same database type used by the Lab 4 application.
 
-The EC2 instance accesses DynamoDB through the `gitea-lab5-dynamodb-role` IAM role without using hardcoded AWS credentials.
+The existing Gitea application running on Amazon EC2 was connected to a PostgreSQL database hosted on Amazon RDS. Database connectivity was verified from the EC2 instance and through Gitea's database health checks.
+
+The final architecture is:
+
+```text
+Internet
+   |
+   ↓
+EC2
+   |
+   ├── Nginx :80
+   |      |
+   |      ↓
+   |    Gitea :3000
+   |      |
+   |      ↓
+   |   RDS PostgreSQL :5432
+   |
+   └── Security Groups
+```
+
+The application and database were successfully deployed and verified on AWS.
