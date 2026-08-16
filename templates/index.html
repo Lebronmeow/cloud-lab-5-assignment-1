@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>DynamoDB CRUD Lab 5</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 40px;
+            background: #f4f4f4;
+        }
+
+        h1 {
+            color: #232f3e;
+        }
+
+        .box {
+            background: white;
+            padding: 20px;
+            margin-bottom: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px #ccc;
+        }
+
+        input, select {
+            padding: 8px;
+            margin: 5px;
+        }
+
+        button {
+            padding: 9px 15px;
+            cursor: pointer;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 12px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #232f3e;
+            color: white;
+        }
+
+        .delete {
+            background: #d9534f;
+            color: white;
+            border: none;
+        }
+
+        .update {
+            background: #f0ad4e;
+            color: white;
+            border: none;
+        }
+
+        .create {
+            background: #5cb85c;
+            color: white;
+            border: none;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>DynamoDB CRUD Application</h1>
+
+<div class="box">
+
+<h2>Create Item</h2>
+
+<form method="POST" action="/create">
+
+    <input name="id" placeholder="ID" required>
+    <input name="name" placeholder="Name" required>
+    <input name="age" type="number" placeholder="Age" required>
+
+    <select name="active">
+        <option value="true">Active: True</option>
+        <option value="false">Active: False</option>
+    </select>
+
+    <input name="skills" placeholder="Skills: AWS,Gitea,DynamoDB" required>
+
+    <input name="branch" placeholder="Branch" required>
+    <input name="semester" type="number" placeholder="Semester" required>
+
+    <button class="create" type="submit">
+        Create
+    </button>
+
+</form>
+
+</div>
+
+
+<div class="box">
+
+<h2>Items in DynamoDB</h2>
+
+<table>
+
+<tr>
+    <th>ID</th>
+    <th>Name</th>
+    <th>Age</th>
+    <th>Active</th>
+    <th>Skills</th>
+    <th>Details</th>
+    <th>Actions</th>
+</tr>
+
+{% for item in items %}
+
+<tr>
+
+<td>{{ item.id }}</td>
+
+<td>{{ item.name }}</td>
+
+<td>{{ item.age }}</td>
+
+<td>{{ item.active }}</td>
+
+<td>
+    {{ item.skills | join(", ") }}
+</td>
+
+<td>
+    Branch: {{ item.details.branch }}<br>
+    Semester: {{ item.details.semester }}
+</td>
+
+<td>
+
+<form method="POST" action="/update" style="margin-bottom:8px">
+
+    <input type="hidden" name="id" value="{{ item.id }}">
+
+    <input name="name" value="{{ item.name }}" required>
+
+    <input name="age" type="number" value="{{ item.age }}" required>
+
+    <select name="active">
+        <option value="true" {% if item.active %}selected{% endif %}>
+            True
+        </option>
+
+        <option value="false" {% if not item.active %}selected{% endif %}>
+            False
+        </option>
+    </select>
+
+    <input
+        name="skills"
+        value="{{ item.skills | join(',') }}"
+        required
+    >
+
+    <input
+        name="branch"
+        value="{{ item.details.branch }}"
+        required
+    >
+
+    <input
+        name="semester"
+        type="number"
+        value="{{ item.details.semester }}"
+        required
+    >
+
+    <button class="update" type="submit">
+        Update
+    </button>
+
+</form>
+
+
+<form method="POST" action="/delete/{{ item.id }}">
+
+    <button class="delete" type="submit">
+        Delete
+    </button>
+
+</form>
+
+</td>
+
+</tr>
+
+{% endfor %}
+
+</table>
+
+</div>
+
+</body>
+</html>
+
